@@ -1,0 +1,122 @@
+services:
+
+  # MySQL - IIQ (Core Database)
+  mysql:
+    image: mysql:8.0
+    container_name: iiq-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+    cap_add:
+      - SYS_NICE  # CAP_SYS_NICE
+    networks:
+      - custom-network
+    volumes:
+      - iiq-db:/var/lib/mysql
+
+  # Tomcat + IIQ (Core Application)
+  tomcat:
+    build:
+      context: .
+      args:
+        IIQ_VERSION: ${IIQ_VERSION}
+        IIQ_PATCH: ${IIQ_PATCH}
+        IIQ_CUSTOM_WAR: ${IIQ_CUSTOM_WAR}
+      dockerfile: ./docker/tomcat/Dockerfile
+    container_name: iiq-tomcat
+    depends_on:
+      - mysql
+    ports:
+      - "8080:8080"
+    networks:
+      - custom-network
+    volumes:
+      - iiq-tomcat:/usr/local/tomcat
+  
+  # OpenLDAP (Directory Service)
+  openldap:
+    image: osixia/openldap:1.5.0
+    container_name: iiq-openldap
+    ports:
+      - "389:389"
+      - "636:636"
+    environment:
+      - LDAP_ORGANISATION=My Company
+      - LDAP_DOMAIN=my-company.com
+      - LDAP_ADMIN_PASSWORD=root
+    volumes:
+      - ./openldap:/container/service/slapd/assets/config/bootstrap/ldif/custom
+      - iiq-openldap:/var/lib/ldap
+      - iiq-openldapconfig:/etc/ldap/slapd.d
+    command: --copy-service
+    networks:
+      - custom-network
+
+  # LDAP Administration (Supporting Service)
+  ldapadmin:
+    image: osixia/phpldapadmin:0.9.0
+    container_name: iiq-ldapadmin
+    ports:
+      - "6443:443"
+    depends_on:
+      - openldap
+    environment:
+      - PHPLDAPADMIN_LDAP_HOSTS=iiq-openldap
+    networks:
+      - custom-network
+    volumes:
+      - iiq-ldapadmin:/var/www/phpldapadmin
+  
+  # MySQL Administration (Supporting Service)
+  mysqladmin:
+    image: phpmyadmin:5.1.1
+    container_name: iiq-mysqladmin
+    ports:
+      - "8070:80"
+    environment:
+      - PMA_HOST=iiq-mysql-employee
+    depends_on:
+      - mysql
+    networks:
+      - custom-network
+  
+  # SMTP Server (Supporting Service)
+  mailhog:
+      image: mailhog/mailhog
+      container_name: iiq-mailhog
+      ports:
+        - "1025:1025"
+        - "8025:8025"
+      networks:
+      - custom-network
+
+  # MySQL Employee Database (Supporting Service)
+  mysql-employee:
+    image: mysql:latest
+    container_name: iiq-mysql-employee
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - ./hr-data/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+      - ./hr-data/test_db.tar.gz:/docker-entrypoint-initdb.d/test_db.tar.gz
+    ports:
+      - "3307:3306"
+    networks:
+      - custom-network
+
+volumes:
+  iiq-db:
+    driver: local
+  iiq-tomcat:
+    driver: local
+  iiq-openldap:
+    driver: local
+  iiq-openldapconfig:
+    driver: local
+  iiq-ldapadmin:
+    driver: local
+
+networks:
+  custom-network:
+      driver: bridge

@@ -1,0 +1,19 @@
+# SailPoint / local drops (see README)
+*.tar
+*.jar
+*.zip
+*.war
+
+# Environment (copy from .env.example)
+.env
+.env.local
+.env.*.local
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Logs
+*.log

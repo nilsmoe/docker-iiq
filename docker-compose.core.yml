@@ -1,0 +1,45 @@
+services:
+
+  # MySQL - IIQ (Core Database)
+  mysql:
+    image: mysql:8.0
+    container_name: iiq-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+    cap_add:
+      - SYS_NICE  # CAP_SYS_NICE
+    networks:
+      - custom-network
+    volumes:
+      - iiq-db:/var/lib/mysql
+
+  # Tomcat + IIQ (Core Application)
+  tomcat:
+    build:
+      context: .
+      args:
+        IIQ_VERSION: ${IIQ_VERSION}
+        IIQ_PATCH: ${IIQ_PATCH}
+        IIQ_CUSTOM_WAR: ${IIQ_CUSTOM_WAR}
+      dockerfile: ./docker/tomcat/Dockerfile
+    container_name: iiq-tomcat
+    depends_on:
+      - mysql
+    ports:
+      - "8080:8080"
+    networks:
+      - custom-network
+    volumes:
+      - iiq-tomcat:/usr/local/tomcat
+
+volumes:
+  iiq-db:
+    driver: local
+  iiq-tomcat:
+    driver: local
+
+networks:
+  custom-network:
+      driver: bridge
